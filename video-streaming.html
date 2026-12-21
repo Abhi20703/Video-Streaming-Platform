@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamBox</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101826;--card:#1a2436;--line:#2c3a54;--ink:#e8eef8;--muted:#9aabc4;--teal:#3dd6c0;--err:#ffb4a9}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;padding:40px 20px}
+main{max-width:900px;margin:0 auto;text-align:center}
+h1{font-size:2.4rem;font-weight:800;letter-spacing:-.02em}
+.muted{color:var(--muted)}
+form{display:flex;gap:6px;max-width:580px;margin:24px auto;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:999px}
+form:focus-within{border-color:var(--teal)}
+input{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;padding:8px 16px}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);padding:8px 18px}
+form button{background:var(--teal);border-color:var(--teal);color:#07231f}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.stage{background:#070b13;border:1px solid var(--line);border-radius:18px;overflow:hidden;aspect-ratio:16/9}
+video{width:100%;height:100%;display:block}
+#status{margin:14px 0;color:var(--muted)}
+#status.ok{color:var(--teal)}
+#status.err{color:var(--err)}
+#levels{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#levels button[aria-pressed="true"]{border-color:var(--teal)}
+#levels button.playing{background:var(--teal);border-color:var(--teal);color:#07231f}
+#info{margin-top:20px;font-size:.9rem;word-break:break-all}
+</style>
+</head>
+<body>
+<main>
+  <h1>StreamBox</h1>
+  <p class="muted">Upload once, watch in any quality</p>
+
+  <form id="form">
+    <input id="movieId" placeholder="Paste a movie ID" aria-label="Movie ID" autocomplete="off">
+    <button id="playBtn">Play video</button>
+  </form>
+
+  <div class="stage"><video id="video" controls playsinline></video></div>
+  <p id="status" role="status">Enter a movie ID to start.</p>
+  <div id="levels" aria-label="Video quality"></div>
+  <p id="info" class="muted"></p>
+</main>
+
+<script>
+const API = 'http://localhost:8084/api/v1/stream/';
+const $ = id => document.getElementById(id);
+let hls = null;
+
+function setStatus(text, type = '') {
+  $('status').textContent = text;
+  $('status').className = type;
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('movieId').value.trim();
+  if (!id) return setStatus('Enter a movie ID first.', 'err');
+  if (!window.Hls || !Hls.isSupported()) return setStatus('Open this page in a recent Chrome, Edge or Firefox with internet access.', 'err');
+
+  $('playBtn').disabled = true;
+  setStatus('Getting your stream…');
+  try {
+    const res = await fetch(API + encodeURIComponent(id));
+    if (!res.ok) throw new Error('This movie wasn’t found or isn’t ready yet.');
+    const data = await res.json();
+    const until = new Date(Date.now() + data.expiresInMinutes * 60000)
+      .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('info').textContent = 'Movie ' + data.movieId + '. Secure link valid until ' + until + '.';
+    play(data.streamingUrl, id);
+  } catch (err) {
+    setStatus(err instanceof TypeError ? 'Can’t reach the streaming service on port 8084. Check that it’s running.' : err.message, 'err');
+  } finally {
+    $('playBtn').disabled = false;
+  }
+});
+
+function play(url, id) {
+  if (hls) hls.destroy();
+  $('levels').replaceChildren();
+  hls = new Hls({
+    // Unsigned quality playlists go through the backend, which signs each segment
+    xhrSetup: (xhr, u) => {
+      if (u.includes('.m3u8') && !u.includes('X-Amz')) {
+        const path = encodeURIComponent(u.split('.amazonaws.com/')[1]);
+        xhr.open('GET', API + encodeURIComponent(id) + '/playlist?path=' + path);
+      }
+    }
+  });
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    buildLevels();
+    setStatus('Stream ready.', 'ok');
+    $('video').play().catch(() => setStatus('Stream ready. Press play on the video.', 'ok'));
+  });
+  hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => {
+    [...$('levels').children].forEach(b => b.classList.toggle('playing', +b.dataset.level === d.level));
+  });
+  hls.on(Hls.Events.ERROR, (_, d) => {
+    if (d.fatal) setStatus('Playback stopped (' + d.details + '). Press Play video to try again.', 'err');
+  });
+  hls.loadSource(url);
+  hls.attachMedia($('video'));
+}
+
+function buildLevels() {
+  const items = hls.levels
+    .map((l, i) => ({ i, h: l.height || 0, label: l.height ? l.height + 'p' : 'Level ' + (i + 1) }))
+    .sort((a, b) => b.h - a.h);
+  $('levels').replaceChildren(...[{ i: -1, label: 'Auto' }, ...items].map(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = item.label;
+    b.dataset.level = item.i;
+    b.setAttribute('aria-pressed', item.i === -1);
+    b.onclick = () => {
+      hls.currentLevel = item.i;
+      [...$('levels').children].forEach(c => c.setAttribute('aria-pressed', c === b));
+    };
+    return b;
+  }));
+}
+</script>
+</body>
+</html>

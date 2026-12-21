@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.pem
+*.csv
+
+# IDE and build output
+.idea/
+*.iml
+target/
+
+# Logs, test videos and system files
+*.log
+logs/
+*.mp4
+Thumbs.db
+.DS_Store
