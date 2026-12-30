@@ -1,4 +1,5 @@
 # Video Streaming Platform
+![CI](https://github.com/Abhi20703/Video-Streaming-Platform/actions/workflows/ci.yml/badge.svg)
 
 A Netflix-style video streaming backend built with Spring Boot microservices. Upload a video once and it is encoded into four qualities, packaged as HLS, stored privately on AWS S3 and streamed through signed URLs.
 
