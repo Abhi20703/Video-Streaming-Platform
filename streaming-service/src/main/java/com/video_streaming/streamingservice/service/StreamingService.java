@@ -23,11 +23,13 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+
 public class StreamingService {
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final RedisTemplate<String, String> redisTemplate;
+    private final PlaylistPathValidator pathValidator;
 
     @Value("${aws.s3.bucket-name}")
     private String bucketName;
@@ -103,6 +105,7 @@ public class StreamingService {
      * https://s3.../720p/playlist.m3u8?X-Amz-Signature=...
      */
     public String getSignedPlaylist(String movieId, String playlistPath) {
+        pathValidator.validate(movieId, playlistPath);
         log.info("Getting signed playlist for movie: {} path: {}",
                 movieId, playlistPath);
 
