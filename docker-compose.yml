@@ -23,7 +23,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: content_db
     ports:
-          - "3307:3306"
+      - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     networks:
@@ -62,9 +62,67 @@ services:
     networks:
       - streambox-network
 
+  content-service:
+    build: ./content-service
+    ports: [ "8081:8081" ]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/content_db?createDatabaseIfNotExist=true
+      DB_PASSWORD: ${DB_PASSWORD}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JAVA_TOOL_OPTIONS: "-Xmx400m"
+    depends_on: [ mysql, kafka ]
+    restart: on-failure
+    networks: [ streambox-network ]
+
+  video-service:
+    build: ./video-service
+    ports: [ "8082:8082" ]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME}
+      JAVA_TOOL_OPTIONS: "-Xmx400m"
+    depends_on: [ kafka ]
+    restart: on-failure
+    networks: [ streambox-network ]
+
+  encoding-service:
+    build: ./encoding-service
+    ports: [ "8083:8083" ]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME}
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      ENCODING_TEMP_DIR: /tmp/encoding
+      JAVA_TOOL_OPTIONS: "-Xmx400m"
+    depends_on: [ kafka ]
+    restart: on-failure
+    networks: [ streambox-network ]
+
+  streaming-service:
+    build: ./streaming-service
+    ports: [ "8084:8084" ]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME}
+      JAVA_TOOL_OPTIONS: "-Xmx400m"
+    depends_on: [ redis, kafka ]
+    restart: on-failure
+    networks: [ streambox-network ]
+
 volumes:
   mysql-data:
 
 networks:
   streambox-network:
     driver: bridge
+
