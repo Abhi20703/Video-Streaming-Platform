@@ -11,6 +11,8 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.io.File;
 import java.io.IOException;
@@ -60,6 +62,13 @@ public class EncodingService {
      * 6. Publish VideoEncodedEvent to Kafka
      */
     public void encodeVideo(VideoUploadedEvent event) {
+
+        String markerKey = "processed/" + event.getVideoKey() + ".done";
+        if (exists(markerKey)) {
+            log.info("Already encoded {}, republishing result only", event.getMovieId());
+            publishSuccess(event.getMovieId());
+            return;
+        }
         log.info("Starting encoding pipeline for movie: {}", event.getMovieId());
 
         // Create temp directory for this encoding job
@@ -98,36 +107,13 @@ public class EncodingService {
             uploadEncodedFilesToS3(jobDir + "/encoded", encodedPrefix);
             log.info("All encoded files uploaded to S3");
 
-            // Step 6: Publish VideoEncodedEvent
-            String masterPlaylistKey = encodedPrefix + "master.m3u8";
-            String hlsUrl = "https://" + bucketName + ".s3.amazonaws.com/" + masterPlaylistKey;
-
-            VideoEncodedEvent encodedEvent = new VideoEncodedEvent(
-                    event.getMovieId(),
-                    hlsUrl,
-                    masterPlaylistKey,
-                    true,
-                    null
-            );
-
-            kafkaTemplate.send(VIDEO_ENCODED_TOPIC, event.getMovieId(), encodedEvent);
-            log.info("VideoEncodedEvent published for movie: {}", event.getMovieId());
+            putMarker(markerKey);
+            publishSuccess(event.getMovieId());
 
         } catch (Exception e) {
-            log.error("Encoding failed for movie: {} — {}", event.getMovieId(), e.getMessage());
-
-            // Publish failure event
-            VideoEncodedEvent failureEvent = new VideoEncodedEvent(
-                    event.getMovieId(),
-                    null,
-                    null,
-                    false,
-                    e.getMessage()
-            );
-            kafkaTemplate.send(VIDEO_ENCODED_TOPIC, event.getMovieId(), failureEvent);
-
+            throw new IllegalStateException(
+                    "Encoding failed for movie " + event.getMovieId(), e);
         } finally {
-            // Cleanup temp files
             cleanupTempFiles(jobDir);
         }
     }
@@ -266,4 +252,31 @@ public class EncodingService {
             log.warn("Failed to cleanup temp files: {}", e.getMessage());
         }
     }
+    private void publishSuccess(String movieId) {
+        String key = "encoded/" + movieId + "/master.m3u8";
+        String hlsUrl = "https://" + bucketName + ".s3.amazonaws.com/" + key;
+        kafkaTemplate.send(VIDEO_ENCODED_TOPIC, movieId,
+                new VideoEncodedEvent(movieId, hlsUrl, key, true, null));
+    }
+
+    public void publishFailure(String movieId, String reason) {
+        kafkaTemplate.send(VIDEO_ENCODED_TOPIC, movieId,
+                new VideoEncodedEvent(movieId, null, null, false, reason));
+    }
+
+    private boolean exists(String key) {
+        try {
+            s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(bucketName).key(key).build());
+            return true;
+        } catch (NoSuchKeyException e) {
+            return false;
+        }
+    }
+
+    private void putMarker(String key) {
+        s3Client.putObject(PutObjectRequest.builder()
+                .bucket(bucketName).key(key).build(), RequestBody.empty());
+    }
+
 }

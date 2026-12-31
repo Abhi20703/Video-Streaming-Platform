@@ -27,19 +27,10 @@ public class VideoEventConsumer {
      *                                      ↓
      *                             Kafka (video.encoded)
      */
-    @KafkaListener(
-            topics = "video.uploaded",
-            groupId = "encoding-service-group"
-    )
+    @KafkaListener(topics = "video.uploaded", groupId = "encoding-service-group")
     public void consumeVideoUploadedEvent(VideoUploadedEvent event) {
         log.info("Consumed VideoUploadedEvent for movie: {} file: {}",
                 event.getMovieId(), event.getOriginalFileName());
-
-        try {
-            encodingService.encodeVideo(event);
-        } catch (Exception e) {
-            log.error("Failed to process encoding for movie: {} — {}",
-                    event.getMovieId(), e.getMessage());
-        }
+        encodingService.encodeVideo(event);
     }
 }

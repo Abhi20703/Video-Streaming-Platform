@@ -18,3 +18,6 @@ jobs:
       - name: Test streaming-service
         run: mvn -B verify
         working-directory: streaming-service
+      - name: Test encoding-service
+        run: mvn -B verify
+        working-directory: encoding-service

@@ -21,6 +21,7 @@ spring:
             value:
               default:
                 type: com.video_streaming.encodingservice.event.VideoUploadedEvent
+                max.poll.interval.ms: 1800000
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
