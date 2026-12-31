@@ -40,7 +40,7 @@ aws:
 # FFmpeg Configuration
 ffmpeg:
   path: ${FFMPEG_PATH:C:/ffmpeg/bin/ffmpeg.exe}
-
+  #path: ${FFMPEG_PATH:C:/wrong/ffmpeg.exe}
 # Temp directory for encoding
 encoding:
   temp-dir: ${TEMP_DIR:C:/temp/encoding}

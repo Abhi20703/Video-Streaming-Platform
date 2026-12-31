@@ -88,22 +88,26 @@ public class ContentService {
     }
 
     public void updateVideoKey(String movieId, String videoKey){
-        if (videoKey.equals(movie.getVideoKey())) { return; }
         log.info("Updating vdeokey for movie: {}", movieId);
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new RuntimeException("Movie not Found: "+ movieId));
 
+        if (videoKey.equals(movie.getVideoKey())) {
+            return;
+        }
         movie.setVideoKey(videoKey);
         movie.setVideoStatus(VideoStatus.UPLOADED);
         movieRepository.save(movie);
     }
 
     public void updateHlsUrl(String movieId, String hlsUrl){
-        if (movie.getVideoStatus() == VideoStatus.READY) { return; }
         log.info("Updating HLS URL for movie: {}", movieId);
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new RuntimeException("Movie not Found: "+ movieId));
 
+        if (movie.getVideoStatus() == VideoStatus.READY) {
+            return;
+        }
         movie.setHlsUrl(hlsUrl);
         movie.setVideoStatus(VideoStatus.READY);
         movieRepository.save(movie);
